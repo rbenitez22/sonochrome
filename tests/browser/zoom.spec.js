@@ -59,3 +59,31 @@ test.describe('on a phone', () => {
     expect((await page.locator('.music-card').boundingBox()).y).toBeLessThan(40);
   });
 });
+
+test.describe('on Colour', () => {
+  const colorBtn = '.color-card [data-zoom-toggle]';
+
+  test('Zoom hides the title and settings, and the Result card fills the window', async ({ page }) => {
+    await openPlayer(page, 'pi/color');
+    const before = await page.locator('.color-card').boundingBox();
+    await page.click(colorBtn);
+    await expect(page.locator('.masthead')).toBeHidden();
+    await expect(page.locator('aside.controls')).toBeHidden();
+    await expect(page.locator(colorBtn)).toHaveAttribute('aria-pressed', 'true');
+    const after = await page.locator('.color-card').boundingBox();
+    expect(after.width).toBeGreaterThan(before.width);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.masthead')).toBeVisible();
+    await expect(page.locator(colorBtn)).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('Zoom stays on when switching views, and both buttons show it', async ({ page }) => {
+    await openPlayer(page, 'pi');
+    await page.click(zoomBtn);
+    await page.evaluate(() => { location.hash = location.hash.replace(/^#pi\b/, '#pi/color'); });
+    await page.waitForSelector('#list div', { state: 'attached' });
+    await expect(page.locator('.masthead')).toBeHidden();
+    await expect(page.locator(colorBtn)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator(colorBtn)).toHaveText('Exit zoom');
+  });
+});

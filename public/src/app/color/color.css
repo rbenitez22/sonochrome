@@ -26,3 +26,6 @@
 .color-list { max-height: 220px; overflow: auto; font: 400 13px/1.7 var(--mono); }
 .color-list div { display: flex; align-items: center; gap: 8px; }
 .color-list i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); display: inline-block; flex: none; }
+
+/* Zoom view (zoom.js): the canvas gets the window's height, less the header row. */
+main[data-zoom] .color-stage { max-height: calc(100vh - 140px); }
