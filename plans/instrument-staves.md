@@ -28,6 +28,10 @@ grand staff (treble + bass, braced); every other instrument on one staff, with i
   Inside a bar, the staff without the note gets an invisible spacer of the same length (no rest
   clutter); a staff with nothing in a whole bar shows a whole-bar rest. A tie always joins
   equal pitches, so it never crosses staves.
+- **Follow-up (after review):** a piano part whose notes all fit one staff with at most two ledger
+  lines (A3 and up: treble; else E4 and down: bass) gets just that staff, so a low or high piano part
+  shows no empty staff of rests. For Infinite this is decided on the bars generated at the time, so
+  a long run can switch between one and two staves from page to page.
 - Chips, piano roll, playback and MIDI do not change (MIDI keeps one track per voice).
 
 ## Pieces

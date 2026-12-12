@@ -37,12 +37,22 @@ for (const id of ['pi', 'thue-morse']) {
       assert.deepEqual(score.parts.map((p) => [p.name, p.program]), [['Piano', 1], ['Bass', 33]]);
       assert.deepEqual(score.parts.map((p) => p.clef), ['treble', 'bass'], 'by pitch: clefs by register');
       assertMusicXML(toMusicXML(score), expectedParts(score));
-      // From the instrument: the piano on a grand staff, the bass guitar on the octave bass clef.
+      // From the instrument: the piano at octave 4 never goes below middle C, so it needs only the treble
+      // staff; the bass guitar is on the octave bass clef.
       const byInst = collectScore(evs, { ...meta, clefSetting: 'instrument' });
-      assert.deepEqual(byInst.parts.map((p) => p.staves.map((st) => st.clef + (st.octave ? '8vb' : ''))), [['treble', 'bass'], ['bass8vb']]);
+      const staffNames = (sc) => sc.parts.map((p) => p.staves.map((st) => st.clef + (st.octave ? '8vb' : '')));
+      assert.deepEqual(staffNames(byInst), [['treble'], ['bass8vb']]);
       const xml = toMusicXML(byInst);
       assertMusicXML(xml, expectedParts(byInst));
       assert.match(xml, /<clef><sign>F<\/sign><line>4<\/line><clef-octave-change>-1<\/clef-octave-change><\/clef>/);
+      // π as codes on a piano from octave 3 over 2 octaves goes beyond what one staff holds: a grand staff. (Thue–Morse's two symbols keep to a
+      // narrow band that doesn't.)
+      if (id === 'pi') {
+        const low = notesPiece(settings({ scheme: 'codes', range: 2, count: 48 }), seq, {}, [3]);
+        const grand = collectScore(exportEvents(low, seq, 0), { ...meta, parts: [parts[0]], clefSetting: 'instrument' });
+        assert.deepEqual(staffNames(grand), [['treble', 'bass']]);
+        assertMusicXML(toMusicXML(grand), expectedParts(grand));
+      }
     }
   });
 }

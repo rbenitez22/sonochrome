@@ -21,6 +21,14 @@ test('from the instrument: piano on a grand staff, the rest on their usual clef'
   assert.deepEqual(by('guitar'), ['treble8vb']);
   assert.deepEqual(by('euphonium'), ['bass']);
   assert.deepEqual(by('bass'), ['bass8vb']);
+  // Piano notes that all fit one staff (with at most two ledger lines: up to E4 on the bass staff, down
+  // to A3 on the treble staff) need only that staff.
+  const piano = (midis) => clefs(stavesFor('piano', 'instrument', midis.map((m, i) => note(m, i, 1))));
+  assert.deepEqual(piano([36, 52, 64]), ['bass']);
+  assert.deepEqual(piano([57, 72, 84]), ['treble']);
+  assert.deepEqual(piano([58, 60, 62]), ['treble'], 'both fit: treble');
+  assert.deepEqual(piano([36, 65]), ['treble:high', 'bass:low']);
+  assert.deepEqual(piano([56, 72]), ['treble:high', 'bass:low']);
   // A saved "auto" (the old Automatic) reads as from the instrument.
   assert.deepEqual(clefs(stavesFor('piano', 'auto', [])), ['treble:high', 'bass:low']);
 });

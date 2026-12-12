@@ -22,11 +22,27 @@ export const INSTRUMENT_STAVES = {
   bass: one('bass', -1),
 };
 
-// The staves for one voice playing `instrument`, with notes `events` (used by 'pitch').
+/* The staves for one voice playing `instrument`, with notes `events` (used by 'pitch', and by a grand
+   staff: when every note fits one of its staves, the voice needs only that staff). */
 export function stavesFor(instrument, clefSetting, events) {
   if (clefSetting === 'treble' || clefSetting === 'bass') return one(clefSetting);
   if (clefSetting === 'pitch') return one(chooseClef(events, 'auto'));
-  return INSTRUMENT_STAVES[instrument] || one('treble');
+  const staves = INSTRUMENT_STAVES[instrument] || one('treble');
+  return staves.length > 1 ? fitGrandStaff(events) : staves;
+}
+
+// The notes a staff holds with at most two ledger lines on its inner side: up to E4 above the bass
+// staff, down to A3 below the treble staff.
+export const BASS_TOP = 64, TREBLE_BOTTOM = 57;
+
+/* A grand staff, or one staff when every note fits it (TREBLE_BOTTOM, BASS_TOP): the treble staff
+   (also when both would do), else the bass staff. */
+function fitGrandStaff(events) {
+  const notes = events.filter((e) => !e.rest);
+  if (!notes.length) return GRAND;
+  if (notes.every((e) => e.midi >= TREBLE_BOTTOM)) return one('treble');
+  if (notes.every((e) => e.midi <= BASS_TOP)) return one('bass');
+  return GRAND;
 }
 
 // Whether `staff` holds the note piece p (rests belong to every staff).
