@@ -23,7 +23,7 @@ Two requests (2026-12-12):
 
 ## Pieces
 
-### 1. Zoom toggle (Music card)
+### 1. Zoom toggle (Music card) — done (0581346)
 - `public/play.html`: an icon button (expand / collapse corners, label as SR text and tooltip
   "Zoom" / "Exit zoom") at the right end of `.playback-row`.
 - New `public/src/app/zoom.js`: toggles `data-zoom` on `<main>`, updates `aria-pressed` and the
@@ -32,10 +32,10 @@ Two requests (2026-12-12):
   the viewport height (score area grows to fill; it scrolls inside the card).
 - Browser test: toggle hides/shows masthead and controls; Esc exits.
 
-### 2. Zoom on the Colour Result card
+### 2. Zoom on the Colour Result card — done (bd9a722)
 - Same button in the Result card header; same module. Test.
 
-### 3. Time builds the whole piece
+### 3. Time builds the whole piece — done (ed57a45)
 - `piece.js`: `streamPiece` for Time generates to the end (`fillStream(piece, seq, limit)`).
 - `player.js` `pump()`: no trimming when the stream is done (Time); chips/roll unchanged.
 - `score.js`: draw the whole piece when the stream is done (same path as Notes), so no page turns.
@@ -44,14 +44,18 @@ Two requests (2026-12-12):
 - Note: long Time pieces (e.g. 30 min) draw many bars at once, as a long Notes piece does today.
 - Tests: a 2:00 piece shows all its bars before Play.
 
-### 4. Infinite pages fill the visible area
+### 4. Infinite pages fill the visible area — done
 - `score.js`: replace the fixed `PAGE_BARS` with a page size computed from the box (bars per
   system from the measured widths, systems from the box height and the measured system height;
   minimum 4 bars). `pageOf` uses the current page size; a resize recomputes it and redraws.
 - `piece.js` / `player.js`: preview generation and `AHEAD_BEATS` cover at least one full page.
 - Tests: Infinite in zoom shows more bars than outside zoom; page turns still happen.
+- As built: no page-size estimate. Each page starts where the last ended, lays out the bars
+  generated ahead (up to 64) into systems by their real widths, and drops the systems that don't
+  fit the box height (measured row heights). The page turns when the playhead passes its last bar.
+  `pageOf` / `renderedScorePage` became `scoreShowsBeat`.
 
-### 5. README
+### 5. README — done alongside each piece
 - Document Zoom and the new Time / Infinite score behaviour.
 
 ## Later

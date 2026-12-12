@@ -1,21 +1,24 @@
 /* The score: VexFlow (global Vex, loaded by play.html) draws the piece as sheet music, one system row
    per voice. Note elements are kept per voice and logical event index, for highlighting the playing
-   notes. For Infinite, the score shows one page of PAGE_BARS bars at a time. */
+   notes. For Infinite, the score shows one page at a time: as many bars as fit the score box. */
 import { $ } from '../dom.js';
 import { vexKey } from '../../mappings/music/keys.js';
 import { toMeasures, measuresInRange, chooseClef } from '../../mappings/music/measures.js';
 import { isShown } from './tabs.js';
-import { isEndless } from './piece.js';
+import { isEndless, PREVIEW_BARS } from './piece.js';
 
-const PAGE_BARS = 8;
+// Most bars an Infinite page may hold: the bars generated before playback (the player keeps at
+// least this many generated ahead).
+export const MAX_PAGE_BARS = PREVIEW_BARS;
 // VexFlow durations by length in beats.
 const DUR = { 4:'w', 3:'hd', 2:'h', 1.5:'qd', 1:'q', 0.75:'8d', 0.5:'8', 0.25:'16' };
 
-let sheetEls = [], renderedPage = -1, dirty = false;
+// page: the Infinite page drawn last, as bars [from, to); null before any (and for Notes and Time).
+let sheetEls = [], page = null, dirty = false;
 // No key signature: C, notes spelled with flats.
 const NO_KEY = { fifths: 0, mode: null, name: 'C' };
-/* Draw the score for the piece: Notes and Time, the whole piece; Infinite, the PAGE_BARS-bar page
-   that holds `atBeat`. clefSetting is 'auto', 'treble' or 'bass'; key is the signature to draw and spell
+/* Draw the score for the piece: Notes and Time, the whole piece; Infinite, the page that holds
+   `atBeat` (or, once the playhead passes the page, the next one), as many bars as fit the box. clefSetting is 'auto', 'treble' or 'bass'; key is the signature to draw and spell
    in ({ fifths, name } from keySignature). VexFlow needs a real width, so while the Sheet music tab is
    hidden this only marks the score as out of date. */
 export function renderScore(piece, clefSetting, atBeat, key = NO_KEY) {
@@ -31,13 +34,18 @@ export function renderScore(piece, clefSetting, atBeat, key = NO_KEY) {
   try {
     const nv = voices.length;
     const clefs = voices.map((vo) => chooseClef(vo.events, clefSetting));
-    // Notes and Time: the whole piece. Infinite: the 8-bar page holding the playhead.
-    let bars;
-    if (piece.stream && isEndless(piece)) {
-      renderedPage = pageOf(atBeat);
-      const from = renderedPage * PAGE_BARS * 4;
-      bars = voices.map((vo) => measuresInRange(vo.events, from, from + PAGE_BARS * 4, vo.off));
-    } else bars = voices.map((vo) => toMeasures(vo.events));
+    // Notes and Time: the whole piece. Infinite: the bars from the page start that are generated (up to
+    // MAX_PAGE_BARS); the systems that don't fit the box are dropped below.
+    const paged = !!piece.stream && isEndless(piece);
+    let bars, from = 0;
+    if (paged) {
+      from = pageStartBar(atBeat);
+      const to = Math.max(from + 1, Math.min(from + MAX_PAGE_BARS, Math.ceil(piece.stream.genEnd / 4)));
+      bars = voices.map((vo) => measuresInRange(vo.events, from * 4, to * 4, vo.off));
+    } else {
+      page = null;
+      bars = voices.map((vo) => toMeasures(vo.events));
+    }
     const nBars = Math.max(...bars.map((b) => b.length));
     if (!nBars) { box.innerHTML = '<p class="msg">No notes to show.</p>'; return; }
     bars.forEach((b) => { while (b.length < nBars) b.push([{ ei: -1, rest: true, midi: null, beats: 4, tie: false }]); });
@@ -59,6 +67,8 @@ export function renderScore(piece, clefSetting, atBeat, key = NO_KEY) {
     /* Draw every system with stave v of system si at y = rowY[si][v], in an SVG H high. Returns the
        notes drawn (per voice) and, per system and voice, how far the notes reach above and below
        their stave's y (from VexFlow's bounding boxes; ledger lines included). */
+    // The last system keeps its natural width, unless the page was cut to fit (it is then full).
+    let stretchLast = false;
     const drawAll = (rowY, H) => {
     box.innerHTML = '';
     const renderer = new V.Renderer(box, V.Renderer.Backends.SVG);
@@ -70,7 +80,7 @@ export function renderScore(piece, clefSetting, atBeat, key = NO_KEY) {
     systems.forEach((sys, si) => {
       const nat = sys.map((b, i) => need[b] + (i === 0 ? lead + (si === 0 ? 26 : 0) : 0));
       const sum = nat.reduce((a, b) => a + b, 0);
-      const scale = si === systems.length - 1 ? Math.min(1, avail / sum) : avail / sum;
+      const scale = si === systems.length - 1 && !stretchLast ? Math.min(1, avail / sum) : avail / sum;
       let x = 4;
       sys.forEach((b, bi) => {
         const bw = nat[bi] * scale;
@@ -123,16 +133,24 @@ export function renderScore(piece, clefSetting, atBeat, key = NO_KEY) {
     const ROW_ABOVE = 30, ROW_BELOW = 74, SYSTEM_GAP = 14, MARGIN = 6;
     const place = (above, below) => {
       let cursor = 0;
+      const ends = [];
       const rowY = systems.map((sys, si) => {
         const ys = voices.map((vo, v) => { const y = cursor + above(si, v); cursor = y + below(si, v); return y; });
         cursor += SYSTEM_GAP;
+        ends.push(cursor + 16);  // the SVG's height if this system were the last
         return ys;
       });
-      return { rowY, H: cursor + 16 };
+      return { rowY, H: cursor + 16, ends };
     };
     const fixed = place(() => ROW_ABOVE, () => ROW_BELOW);
     const { reach } = drawAll(fixed.rowY, fixed.H);
-    const fitted = place((si, v) => Math.max(ROW_ABOVE, reach[si][v].up + MARGIN), (si, v) => Math.max(ROW_BELOW, reach[si][v].down + MARGIN));
+    const fit = () => place((si, v) => Math.max(ROW_ABOVE, reach[si][v].up + MARGIN), (si, v) => Math.max(ROW_BELOW, reach[si][v].down + MARGIN));
+    let fitted = fit();
+    if (paged) {
+      const keep = systemsThatFit(fitted.ends, pageHeight(box));
+      if (keep < systems.length) { systems.length = keep; stretchLast = true; fitted = fit(); }
+      page = { from, to: from + systems.reduce((n, sys) => n + sys.length, 0) };
+    }
     const { drawn, c } = drawAll(fitted.rowY, fitted.H);
     drawn.forEach((list, v) => {
       list.forEach((p) => {
@@ -152,14 +170,35 @@ export function renderScore(piece, clefSetting, atBeat, key = NO_KEY) {
   }
 }
 
-// The streaming page that holds `beat`, and the page drawn last (-1 before any).
-export const pageOf = (beat) => Math.floor(beat / (4 * PAGE_BARS));
-export const renderedScorePage = () => renderedPage;
+// The first bar of the Infinite page to draw for `beat`: the drawn page's start while the beat is on it
+// (a redraw), the bar after it once the playhead passes it (a page turn), else the beat's own bar.
+function pageStartBar(beat) {
+  if (page && beat >= page.from * 4 && beat < page.to * 4) return page.from;
+  if (page && beat >= page.to * 4 && beat < (page.to + MAX_PAGE_BARS) * 4) return page.to;
+  return Math.max(0, Math.floor(beat / 4));
+}
+
+// The height an Infinite page may fill: the box's, or its max-height where the box grows with its
+// content (phones).
+function pageHeight(box) {
+  const max = parseFloat(getComputedStyle(box).maxHeight);
+  return Number.isFinite(max) ? max : box.clientHeight;
+}
+
+// How many systems, ending at `ends` (px from the top), fit in `height`; always at least one.
+function systemsThatFit(ends, height) {
+  let n = 0;
+  while (n < ends.length && ends[n] <= height) n++;
+  return Math.max(1, n);
+}
+
+// True while the drawn Infinite page holds `beat`.
+export const scoreShowsBeat = (beat) => !!page && beat >= page.from * 4 && beat < page.to * 4;
 // True when the score changed while hidden (or was never drawn), so showing it must redraw.
 export const scoreIsDirty = () => dirty;
 export const markScoreDirty = () => { dirty = true; };
-// Forget the drawn page, so the next page check redraws (a new piece starts at page 0).
-export const resetScorePage = () => { renderedPage = -1; };
+// Forget the drawn page, so the next page check redraws (a new piece starts at bar 0).
+export const resetScorePage = () => { page = null; };
 
 // Show a message instead of a score.
 export function showScoreMessage(text) {

@@ -13,8 +13,9 @@ import { symbolsPerBeat } from '../../mappings/music/schemes.js';
 import { eventSpan } from '../../mappings/music/reader.js';
 import { beatsForSeconds, streamSymbols, symbolsNeeded } from '../../mappings/music/timing.js';
 
-// Bars generated before playback, as a preview (Time/Infinite).
-export const PREVIEW_BARS = 8;
+// Bars generated before an Infinite playback: the most one score page can hold (a page fills the
+// visible score box), so the first page is complete.
+export const PREVIEW_BARS = 64;
 // Seconds of Infinite playback to have symbols for before starting.
 export const INFINITE_AHEAD_SEC = 600;
 // Events that ended more than this many beats ago may be dropped while streaming.

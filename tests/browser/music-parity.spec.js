@@ -1,4 +1,5 @@
 // The Music view against the Pi Notes prototype: the same settings give the same chips and status.
+// (Time and Infinite: the prototype's 8-bar preview is the start of ours.)
 import { test, expect, PLAYER, setField } from './fixtures.js';
 
 const PROTOTYPE = '/prototypes/pi-notes.html';
@@ -26,7 +27,17 @@ for (const [scheme, codeLen] of SCHEMES) {
       await apply(proto, c);
       await apply(page, c);
       const label = JSON.stringify(c);
-      expect(await chipsOf(page), label).toEqual(await chipsOf(proto));
+      const ours = await chipsOf(page), theirs = await chipsOf(proto);
+      if (mode === 'notes') expect(ours, label).toEqual(theirs);
+      else {
+        // The prototype previews 8 bars; Time shows the whole piece and Infinite a longer preview, so
+        // the prototype's chips are where ours begin.
+        expect(ours.length, label).toBe(theirs.length);
+        ours.forEach((box, k) => {
+          expect(box.length, label).toBeGreaterThan(theirs[k].length);
+          expect(box.slice(0, theirs[k].length), label).toEqual(theirs[k]);
+        });
+      }
       expect(await page.textContent('#status'), label).toBe(await proto.textContent('#status'));
     }
   });

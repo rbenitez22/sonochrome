@@ -4,7 +4,7 @@ import { $, fmtN } from '../dom.js';
 import { unitWord, unitWords, UnitWords } from '../unit.js';
 import { fmtTime } from '../../mappings/music/timing.js';
 import {
-  notesPiece, streamPiece, fillStream, trimPlayed, eventAt, playedRange, symbolsFor, refillTarget, isEndless, PREVIEW_BARS,
+  notesPiece, streamPiece, fillStream, trimPlayed, eventAt, playedRange, symbolsFor, refillTarget, isEndless,
 } from './piece.js';
 import {
   initControls, setSchemesFor, readSettings, readOverrides, showRows, voiceCount, octaves, voiceLabel, instrumentOf,
@@ -16,8 +16,8 @@ import { renderChips, clearChips, appendChips, removeChips, setChipOn, scrollChi
 import { initTabs, restoreTab, isShown } from './tabs.js';
 import { drawRoll } from './roll.js';
 import {
-  renderScore, showScoreMessage, setScoreNoteOn, scrollScoreTo, pageOf, renderedScorePage, scoreIsDirty,
-  markScoreDirty, resetScorePage,
+  renderScore, showScoreMessage, setScoreNoteOn, scrollScoreTo, scoreShowsBeat, scoreIsDirty,
+  markScoreDirty, resetScorePage, MAX_PAGE_BARS,
 } from './score.js';
 import { updateDownload, downloadMusicXML, downloadMidi } from './download.js';
 import { GM_PROGRAM } from './instruments.js';
@@ -25,8 +25,9 @@ import {
   unlockAudio, startAudio, secondsPerBeat, elapsed, scheduleNotes, suspendAudio, resumeAudio, stopAudio,
 } from './transport.js';
 
-// While streaming, bars are generated this many beats ahead of the playhead.
-const AHEAD_BEATS = 48;
+// While streaming, bars are generated this many beats ahead of the playhead: enough for the next
+// score page, however many bars fit.
+const AHEAD_BEATS = 4 * MAX_PAGE_BARS;
 // How often playback generates bars and schedules notes, in ms.
 const PUMP_MS = 150;
 
@@ -36,8 +37,9 @@ let page = null, visible = false, source = null, supply = null, piece = null, pe
 // of voice k's sounding event (-1 for none). sched[k]: its next unscheduled event.
 let playing = false, waiting = false, streamUsed = false, raf = 0, timer = 0, total = 0, endReason = '', lastSec = -1;
 let lastOn = [], sched = [], playedBeats = 0, lastPlayed = null;
-// The beat the score and roll follow (where playback is, or stopped), and the score width drawn last.
-let sheetBeat = 0, lastW = 0;
+// The beat the score and roll follow (where playback is, or stopped), and the score box size drawn
+// last ("width x height").
+let sheetBeat = 0, lastSize = '';
 
 // Beats played so far in the current run (live while playing).
 const beatsPlayed = () => (playing ? Math.max(0, elapsed() / secondsPerBeat()) : playedBeats);
@@ -80,7 +82,7 @@ function showRangeNote() {
     return;
   }
   $('rangeNote').textContent = 'Starting at ' + unitWord(source) + ' ' + fmtN(s.start) + '. ' +
-    (piece.stream.done ? 'The whole piece is shown.' : 'The first ' + PREVIEW_BARS + ' bars are shown; playback keeps reading ' + unitWords(source) + ' ' + (s.mode === 'time' ? 'until the time is up.' : 'until you press Stop.')) +
+    (piece.stream.done ? 'The whole piece is shown.' : 'The score shows a page at a time; playback keeps reading ' + unitWords(source) + ' ' + (s.mode === 'time' ? 'until the time is up.' : 'until you press Stop.')) +
     (nv > 1 ? ' In each bar, each instrument reads the ' + unitWords(source) + ' that follow the previous one.' : '');
 }
 
@@ -184,9 +186,9 @@ function setOn(k, idx, on) {
 
 const highlightPlaying = () => piece.voices.forEach((_, k) => setOn(k, lastOn[k], true));
 
-// Streaming: redraw the score when the playhead enters the next page.
+// Infinite: redraw the score when the playhead leaves the drawn page.
 function turnScorePage(beat) {
-  if (pageOf(beat) === renderedScorePage()) return;
+  if (scoreShowsBeat(beat)) return;
   if (!isShown('sheet')) { markScoreDirty(); return; }
   renderScore(piece, clefSetting(), beat, scoreKey());
   highlightPlaying();
@@ -291,12 +293,8 @@ const playhead = () => (playing ? elapsed() / secondsPerBeat() : -1);
 function onTabShown(name) {
   if (name === 'roll') drawRoll(piece, playing ? lastOn : null, playhead(), sheetBeat);
   if (name === 'sheet') {
-    const w = $('sheet').clientWidth;
-    if (scoreIsDirty() || w !== lastW) {
-      lastW = w;
-      renderScore(piece, clefSetting(), sheetBeat, scoreKey());
-      if (playing) highlightPlaying();
-    }
+    const resized = sheetResized();
+    if (scoreIsDirty() || resized) redrawScore();
   }
 }
 
@@ -320,9 +318,24 @@ function onResize() {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
     drawRoll(piece, playing ? lastOn : null, playhead(), sheetBeat);
-    const w = $('sheet').clientWidth;
-    if (w !== lastW && !playing) { lastW = w; renderScore(piece, clefSetting(), sheetBeat, scoreKey()); }
+    if (isShown('sheet') && sheetResized()) redrawScore();
   }, 150);
+}
+
+/* Whether the score box changed size since the score was drawn, and records the new size. Notes and
+   Time lay out by width only; an Infinite page also fits the height. */
+function sheetResized() {
+  const box = $('sheet');
+  const size = box.clientWidth + 'x' + (piece && piece.stream && isEndless(piece) ? box.clientHeight : 0);
+  if (size === lastSize) return false;
+  lastSize = size;
+  return true;
+}
+
+// Redraw the score where it is, keeping the playing notes highlighted and in view.
+function redrawScore() {
+  renderScore(piece, clefSetting(), sheetBeat, scoreKey());
+  if (playing) { highlightPlaying(); scrollScoreTo(lastOn[0]); }
 }
 
 // The theme changed: the canvas and the score take their colours from it.
@@ -369,7 +382,7 @@ export function createMusicView(thePage) {
       if (!initialised) init();
       visible = true;
       await refresh();
-      lastW = $('sheet').clientWidth;
+      sheetResized();  // record the size refresh() drew at
     },
     hide() {
       visible = false;

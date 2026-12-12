@@ -45,7 +45,7 @@ test('the score draws, redraws for a new clef, highlights while playing, and its
   await expect(page.locator('#tab-sheet')).toHaveAttribute('aria-selected', 'true');
 });
 
-test('@slow while streaming, the score turns to the next page at bar 9', async ({ page }) => {
+test('@slow while streaming, the score turns to the next page after the last bar drawn', async ({ page }) => {
   await openPlayer(page, 'pi');
   await setField(page, 'lenMode', 'infinite');
   await setField(page, 'scheme', 'degrees');
@@ -53,8 +53,13 @@ test('@slow while streaming, the score turns to the next page at bar 9', async (
   await page.$eval('#tempo', (el) => { el.value = 200; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); });
   await page.click('#tab-sheet');
   const page1 = await page.waitForSelector('#sheet svg');
+  const bars = await page.locator('#sheet svg .vf-stave').count();
+  // At 200 BPM a 4/4 bar lasts 1.2 s: the page turns once its bars have played.
+  test.setTimeout(30_000 + bars * 1_200);
+  const t0 = Date.now();
   await page.click('#play');
-  await expect.poll(() => page1.evaluate((e) => e.isConnected), { timeout: 20_000, intervals: [500] }).toBe(false);
+  await expect.poll(() => page1.evaluate((e) => e.isConnected), { timeout: 15_000 + bars * 1_200, intervals: [250] }).toBe(false);
+  expect(Date.now() - t0).toBeGreaterThan((bars - 1) * 1_200);
   await expect(page.locator('#sheet svg .on').first()).toBeAttached();
   await page.click('#play');
 });
@@ -185,7 +190,7 @@ test('the sheet music downloads are icons that keep their names and tooltips', a
   await expect(page.locator('#dlMidi')).toHaveAttribute('title', /MIDI file/);
 });
 
-test('Time draws the whole piece before Play; Infinite draws an 8-bar page', async ({ page }) => {
+test('Time draws the whole piece before Play; an Infinite page fills the score box', async ({ page }) => {
   await openPlayer(page, 'pi');
   await page.click('#tab-sheet');
   await setField(page, 'lenMode', 'time');
@@ -194,5 +199,14 @@ test('Time draws the whole piece before Play; Infinite draws an 8-bar page', asy
   await expect(page.locator('#sheet svg .vf-stave')).toHaveCount(55);
   await expect(page.locator('#rangeNote')).toContainText('The whole piece is shown.');
   await setField(page, 'lenMode', 'infinite');
-  await expect(page.locator('#sheet svg .vf-stave')).toHaveCount(8);
+  await expect(page.locator('#rangeNote')).toContainText('a page at a time');
+  const staves = () => page.locator('#sheet svg .vf-stave').count();
+  const fits = () => page.locator('#sheet').evaluate((box) => box.querySelector('svg').getBoundingClientRect().height <= box.clientHeight);
+  await expect.poll(staves).toBeGreaterThan(8);
+  expect(await fits()).toBe(true);
+  // Zoom gives the score more room, so the page holds more bars, and still fits.
+  const before = await staves();
+  await page.click('.music-card [data-zoom-toggle]');
+  await expect.poll(staves).toBeGreaterThan(before);
+  expect(await fits()).toBe(true);
 });
