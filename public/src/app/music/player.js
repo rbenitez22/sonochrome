@@ -11,6 +11,7 @@ import {
   lastDuration, clefSetting, keySigSetting,
 } from './controls.js';
 import { keySignature } from '../../mappings/music/keys.js';
+import { stavesFor } from '../../mappings/music/staves.js';
 import { randomizeStart, randomEachTime } from '../start.js';
 import { renderChips, clearChips, appendChips, removeChips, setChipOn, scrollChipIntoView } from './chips.js';
 import { initTabs, restoreTab, isShown } from './tabs.js';
@@ -46,6 +47,8 @@ const beatsPlayed = () => (playing ? Math.max(0, elapsed() / secondsPerBeat()) :
 
 // The key signature the score and chips use: from the piece's Key and Scale, unless None (C) is chosen.
 const NO_KEY = { fifths: 0, mode: null, name: 'C' };
+// The staves the score draws voice k on: from its instrument and the Clef menu.
+const scoreStaves = (k, events) => stavesFor(instrumentOf(k), clefSetting(), events);
 const scoreKey = () => (piece && keySigSetting() !== 'none' ? keySignature(piece.s.root, piece.s.scale) : NO_KEY);
 
 // ---- status lines ----
@@ -125,7 +128,7 @@ async function refresh() {
   renderChips(piece.voices, voiceLabel, scoreKey().fifths);
   updateDownload(piece, false, 0);
   updateStatus();
-  renderScore(piece, clefSetting(), sheetBeat, scoreKey());
+  renderScore(piece, scoreStaves, sheetBeat, scoreKey());
   drawRoll(piece, null, -1);
 }
 
@@ -190,7 +193,7 @@ const highlightPlaying = () => piece.voices.forEach((_, k) => setOn(k, lastOn[k]
 function turnScorePage(beat) {
   if (scoreShowsBeat(beat)) return;
   if (!isShown('sheet')) { markScoreDirty(); return; }
-  renderScore(piece, clefSetting(), beat, scoreKey());
+  renderScore(piece, scoreStaves, beat, scoreKey());
   highlightPlaying();
   scrollScoreTo(lastOn[0]);
 }
@@ -334,14 +337,14 @@ function sheetResized() {
 
 // Redraw the score where it is, keeping the playing notes highlighted and in view.
 function redrawScore() {
-  renderScore(piece, clefSetting(), sheetBeat, scoreKey());
+  renderScore(piece, scoreStaves, sheetBeat, scoreKey());
   if (playing) { highlightPlaying(); scrollScoreTo(lastOn[0]); }
 }
 
 // The theme changed: the canvas and the score take their colours from it.
 function recolor() {
   if (playing) return;
-  renderScore(piece, clefSetting(), sheetBeat, scoreKey());
+  renderScore(piece, scoreStaves, sheetBeat, scoreKey());
   drawRoll(piece, null, -1, sheetBeat);
 }
 

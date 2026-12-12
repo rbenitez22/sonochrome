@@ -29,7 +29,9 @@ export function collectScore(evs, { sourceName, units = 'digits', start, bpm, pa
   return {
     key, title: sourceName, subtitle: 'Sonochrome: ' + units + ' ' + fmtN(span.start) + '–' + fmtN(span.end), bpm,
     start: span.start, end: span.end,
-    parts: evs.map((list, k) => ({ ...parts[k], clef: chooseClef(list, clefSetting), bars: bars[k] })),
+    // One staff per part for now (by pitch unless Treble or Bass is chosen); grand staves come with
+    // plans/instrument-staves.md piece 3.
+    parts: evs.map((list, k) => ({ ...parts[k], clef: chooseClef(list, clefSetting === 'treble' || clefSetting === 'bass' ? clefSetting : 'auto'), bars: bars[k] })),
   };
 }
 

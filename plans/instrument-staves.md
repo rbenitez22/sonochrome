@@ -42,7 +42,7 @@ grand staff (treble + bass, braced); every other instrument on one staff, with i
 - Tests: every instrument's staves; the split keeps every bar at 4 beats, keeps event indices,
   keeps ties, middle C goes up.
 
-### 2. Drawing (score.js)
+### 2. Drawing (score.js) — done (menu label is "Instrument", shorter, so the tools stay on one row)
 - Lay out staves instead of voices: a voice's rows are its staves, a brace joins a grand staff,
   the system bracket and barlines span all staves. Spacers draw as VexFlow ghost notes; Guitar /
   Bass clefs get the 8 below and notes shifted up an octave on the staff.

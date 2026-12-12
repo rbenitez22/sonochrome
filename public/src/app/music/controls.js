@@ -55,7 +55,7 @@ export const octaves = () => vstate.slice(0, voiceCount()).map((v) => v.oct);
 export const instrumentOf = (k) => vstate[k].inst;
 export const voiceLabel = (k) => instrumentLabel(vstate[k].inst);
 export const lastDuration = () => lastDur;
-// The score's clef choice: 'auto', 'treble' or 'bass'.
+// The score's clef choice: 'instrument', 'pitch', 'treble' or 'bass' (see mappings/music/staves.js).
 export const clefSetting = () => $('clef').value;
 // The score's key signature choice: 'auto' (from the Key and Scale) or 'none' (C, no signature).
 export const keySigSetting = () => $('keySig').value;

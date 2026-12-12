@@ -32,6 +32,8 @@ test('the score draws, redraws for a new clef, highlights while playing, and its
   await openPlayer(page, 'pi');
   await page.click('#tab-sheet');
   await page.waitForSelector('#sheet svg');
+  // By pitch: one staff per voice, as in the prototype.
+  await setField(page, 'clef', 'pitch');
   await expect(page.locator('#sheet svg .vf-stavenote')).toHaveCount(29);
   await expect(page.locator('#clef')).toBeVisible();
   const before = await page.$('#sheet svg');
@@ -50,6 +52,7 @@ test('@slow while streaming, the score turns to the next page after the last bar
   await setField(page, 'lenMode', 'infinite');
   await setField(page, 'scheme', 'degrees');
   await setField(page, 'fixedLen', 0.5);
+  await setField(page, 'clef', 'pitch');  // one staff per bar, so staves count bars
   await page.$eval('#tempo', (el) => { el.value = 200; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); });
   await page.click('#tab-sheet');
   const page1 = await page.waitForSelector('#sheet svg');
@@ -195,8 +198,8 @@ test('Time draws the whole piece before Play; an Infinite page fills the score b
   await page.click('#tab-sheet');
   await setField(page, 'lenMode', 'time');
   await setField(page, 'duration', '2:00');
-  // 2:00 at 110 BPM is 220 beats: 55 bars of 4/4.
-  await expect(page.locator('#sheet svg .vf-stave')).toHaveCount(55);
+  // 2:00 at 110 BPM is 220 beats: 55 bars of 4/4, each on the piano's two staves.
+  await expect(page.locator('#sheet svg .vf-stave')).toHaveCount(110);
   await expect(page.locator('#rangeNote')).toContainText('The whole piece is shown.');
   await setField(page, 'lenMode', 'infinite');
   await expect(page.locator('#rangeNote')).toContainText('a page at a time');
@@ -209,4 +212,45 @@ test('Time draws the whole piece before Play; an Infinite page fills the score b
   await page.click('.music-card [data-zoom-toggle]');
   await expect.poll(staves).toBeGreaterThan(before);
   expect(await fits()).toBe(true);
+});
+
+test.describe('staves from the instrument', () => {
+  const staves = (page) => page.locator('#sheet svg .vf-stave');
+
+  test('piano is on a grand staff: stave rows come in pairs; Treble forces one staff', async ({ page }) => {
+    await openPlayer(page, 'pi');
+    await page.click('#tab-sheet');
+    await expect(page.locator('#clef')).toHaveValue('instrument');
+    await page.waitForSelector('#sheet svg');
+    const n = await staves(page).count();
+    // Rows of staves (distinct y): two per system. Which notes go on which staff is unit-tested (staves.js).
+    const rows = await page.$$eval('#sheet svg .vf-stave', (sts) => new Set(sts.map((st) => Math.round(st.getBBox().y))).size);
+    expect(rows % 2).toBe(0);
+    await setField(page, 'clef', 'treble');
+    await expect.poll(() => staves(page).count()).toBe(n / 2);
+  });
+
+  test('Euphonium draws one bass staff, Guitar one treble staff with the 8 below', async ({ page }) => {
+    await openPlayer(page, 'pi');
+    await page.click('#tab-sheet');
+    const n = await staves(page).count();
+    await setField(page, 'inst0', 'euphonium');
+    await expect.poll(() => staves(page).count()).toBe(n / 2);
+    await setField(page, 'inst0', 'guitar');
+    await expect.poll(() => staves(page).count()).toBe(n / 2);
+    await expect(page.locator('#sheet svg .vf-clef').first()).toBeAttached();
+  });
+
+  test('a piano note on the bass staff lights up while it plays', async ({ page }) => {
+    await openPlayer(page, 'pi');
+    await page.click('#tab-sheet');
+    await page.click('#play');
+    // The second staff row is the bass staff; wait for one of its notes to light.
+    await expect.poll(() => page.evaluate(() => {
+      const ys = [...new Set([...document.querySelectorAll('#sheet svg .vf-stave')].map((s) => Math.round(s.getBBox().y)))].sort((a, b) => a - b);
+      const bassTop = ys[1];
+      return [...document.querySelectorAll('#sheet svg .on')].some((el) => el.getBBox().y + el.getBBox().height > bassTop);
+    }), { timeout: 15_000, intervals: [100] }).toBe(true);
+    await page.click('#play');
+  });
 });
