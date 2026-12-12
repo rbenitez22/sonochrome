@@ -231,3 +231,13 @@ main[data-active-view="color"] .controls > .image-card { order: 3; }
 .card.collapsed .card-chevron { transform: none; }
 .card.collapsed > h2 { margin-bottom: 0; }
 .card.collapsed > [data-collapse-keep]:not([hidden]) { margin-top: 12px; }
+
+/* Zoom toggle (zoom.js): at the right end of the card's header row; its icon shows the action. */
+.zoom-btn { margin-left: auto; flex: none; align-self: center; }
+.zoom-btn .icon-zoom-out { display: none; }
+main[data-zoom] .zoom-btn .icon-zoom-in { display: none; }
+main[data-zoom] .zoom-btn .icon-zoom-out { display: inline; }
+/* Zoom view: no masthead or settings column; the stage fills the window. */
+main[data-zoom] { max-width: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "stage"; }
+main[data-zoom] .masthead, main[data-zoom] .controls { display: none; }

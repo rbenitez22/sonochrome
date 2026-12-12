@@ -235,6 +235,7 @@ Changing the hash switches series or view in place, so browser Back and Forward 
   - the start position, with presets and random start;
   - the progress bar and Cancel, when a view needs digits computed first.
 - **Collapsible cards on phones** (under 900 px, `app/collapse.js`): each settings card's heading (Series, Scheme, Sound; Colour, Image) becomes a button with the title, a one-line summary of its settings (`app/card-summaries.js`, e.g. "π · base 10 · from 0") and a chevron. Cards start collapsed and all come before the output card, so the output is close to the top; each card's open or closed state is kept in `localStorage` (`sonochrome.collapsed.<card class>`). The progress bar is marked `data-collapse-keep` and stays visible when collapsed. Wider than 900 px the cards are plain.
+- **Zoom** (`app/zoom.js`): the corners button at the right end of the music card's playback row hides the masthead and the settings column so the card fills the window, for screen recordings. Click again or press Esc to leave. The state is `data-zoom` on `<main>` and is not saved; entering or leaving fires a `resize` so the score and roll redraw at the new width.
 - **Card order** is CSS `order`, keyed on `main[data-active-view]`, which `showViewParts` sets. No elements move.
 - **Phones (under 900 px):** everything is one column. Music: Series, Scheme, Sound, then the music card (with its playback row). Colour: Series, the Colour options and Image, then the Result card.
 - **Colour view behaviour:**
@@ -279,6 +280,7 @@ Modules behind the page, each with one job:
 | `app/color/lists.js` | `showReadout(hit, format)`, `showDigitsUsed(seq, start, end)` (up to 600 symbols), `showColorList(image, format)` (first 40) |
 | `app/color/export.js` | `copyColors(image, format)` (all cells, in fill order), `downloadPng(name)` → `<source>-<start>-<mode>-<w>x<h>.png` |
 | `app/collapse.js` | `initCollapsible(cards, summaries)`: makes each card's `<h2>` a toggle on narrow screens and wraps the rest (except `data-collapse-keep` children) in a `.card-body`; `refreshSummaries()` rewrites the summaries (play.js calls it after every input, change or click, once per frame, and after a route change). |
+| `app/zoom.js` | `initZoom()`: wires every `[data-zoom-toggle]` button and Esc; `setZoom(on)`, `isZoomed()`. |
 | `app/card-summaries.js` | `SUMMARIES`: per card class (`series-panel`, `scheme-card`, `sound-card`, `color-options`, `image-card`), a function returning its one-line summary from the fields. |
 | `app/views.js` | The Music \| Colour tabs: `initViewTabs(onPick)` (ARIA tabs pattern), `showViewParts(name)` |
 | `app/music/player.js` | The Music view, `createMusicView(page)`: `refresh()` (only the latest of overlapping refreshes shows its result), play/stop, the 150 ms pump, the per-frame tick, status lines, background refills |
@@ -336,6 +338,7 @@ const seq = (await supply.ready(5_000)) ?? (await supply.compute(5_000_000, (p, 
 | `color-parity.spec.js` | @slow: 112 settings (7 modes × 4 orders × 2 sizes × 2 starts) give the same colour list, digits and canvas pixels as `prototypes/pi-color-generator.html`; the readout and readout formats match |
 | `color.spec.js` | Compute past `quickLength`, then the button reads Draw (needs GMP); Draw with Random each time picks new starts; shrinking to fit at Recamán's cap; the iOS canvas-area cap, painted to the corner; the PNG's name; modes a series refuses |
 | `collapse.spec.js` | On a phone: settings cards start collapsed with summaries; a heading opens its card, the summary follows edits, the state survives a reload; the Image card's summary follows edits. Wide: no toggles. |
+| `zoom.spec.js` | Zoom hides the masthead and settings and widens the music card; toggles back; Esc leaves; a reload starts unzoomed; the score redraws wider; on a phone the music card comes first |
 | `series.spec.js` | All nine series play and draw with the right default scheme, colour mode and digit/term wording; base 12 and 16; the base-7 steps note; ln 2 in hex from 100k in the worker (needs GMP); integer readouts |
 
 ## Requirements
@@ -384,6 +387,8 @@ See `plans/foundation.md`:
 6. The Colour tab (done)
 7. Constants (e, √2, φ, ln 2) in any number base (done)
 8. Integer series (Nørgård, Recamán, Fibonacci word) (done)
+
+In progress: `plans/zoom-and-fuller-score.md` (Zoom on the Colour card, Time builds the whole piece, Infinite pages fill the visible score area).
 
 Later: more series, key signatures, MIDI export, a played-range history, and a Rust/Leptos port.
 

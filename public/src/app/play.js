@@ -18,6 +18,7 @@ import { createMusicView } from './music/player.js';
 import { createColorView } from './color/view.js';
 import { initCollapsible, refreshSummaries } from './collapse.js';
 import { SUMMARIES } from './card-summaries.js';
+import { initZoom } from './zoom.js';
 
 let source = null, supply = null, active = null, computeTimer = 0;
 
@@ -87,6 +88,7 @@ for (const type of ['input', 'change', 'click']) {
 }
 initViewTabs((name) => { location.hash = formatRoute(source.id, supply.params, name); });
 initStart(() => active?.refresh());
+initZoom();
 $('cancel').addEventListener('click', () => {
   supply.cancel();
   active.status('Cancelled. Press ' + active.computeVerb + ' to try again, or pick a smaller start position.');
