@@ -184,3 +184,15 @@ test('the sheet music downloads are icons that keep their names and tooltips', a
   await expect(page.locator('#dlXml svg')).toBeVisible();
   await expect(page.locator('#dlMidi')).toHaveAttribute('title', /MIDI file/);
 });
+
+test('Time draws the whole piece before Play; Infinite draws an 8-bar page', async ({ page }) => {
+  await openPlayer(page, 'pi');
+  await page.click('#tab-sheet');
+  await setField(page, 'lenMode', 'time');
+  await setField(page, 'duration', '2:00');
+  // 2:00 at 110 BPM is 220 beats: 55 bars of 4/4.
+  await expect(page.locator('#sheet svg .vf-stave')).toHaveCount(55);
+  await expect(page.locator('#rangeNote')).toContainText('The whole piece is shown.');
+  await setField(page, 'lenMode', 'infinite');
+  await expect(page.locator('#sheet svg .vf-stave')).toHaveCount(8);
+});

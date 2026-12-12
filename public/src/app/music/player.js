@@ -4,7 +4,7 @@ import { $, fmtN } from '../dom.js';
 import { unitWord, unitWords, UnitWords } from '../unit.js';
 import { fmtTime } from '../../mappings/music/timing.js';
 import {
-  notesPiece, streamPiece, fillStream, trimPlayed, eventAt, playedRange, symbolsFor, refillTarget, PREVIEW_BARS,
+  notesPiece, streamPiece, fillStream, trimPlayed, eventAt, playedRange, symbolsFor, refillTarget, isEndless, PREVIEW_BARS,
 } from './piece.js';
 import {
   initControls, setSchemesFor, readSettings, readOverrides, showRows, voiceCount, octaves, voiceLabel, instrumentOf,
@@ -170,7 +170,7 @@ function pump() {
   if (piece.stream) {
     const beat = elapsed() / secondsPerBeat();
     appendChips(fillStream(piece, supply.seq, beat + AHEAD_BEATS));
-    removeChips(trimPlayed(piece, beat, piece.voices.map((_, k) => Math.min(sched[k], lastOn[k]))));
+    if (isEndless(piece)) removeChips(trimPlayed(piece, beat, piece.voices.map((_, k) => Math.min(sched[k], lastOn[k]))));
     maybeRefill();
     if (piece.stream.out && !supply.refilling) endAtGenerated();
   }
@@ -215,7 +215,7 @@ function tick() {
     }
   });
   sheetBeat = beat;
-  if (piece.stream) turnScorePage(beat);
+  if (piece.stream && isEndless(piece)) turnScorePage(beat);
   if (piece.stream && piece.stream.out && supply.refilling && !waiting && beat >= piece.stream.genEnd - 0.1) waitForSymbols(el);
   if (Math.floor(el) !== lastSec) { lastSec = Math.floor(el); showPlayStatus(el); }
   if (isShown('roll')) drawRoll(piece, lastOn, beat);
@@ -224,14 +224,15 @@ function tick() {
 
 // Start audio for the piece refresh() built.
 async function startPlayback() {
-  // A stream is consumed by playing it; rebuild the preview so every Play starts at the start position.
+  // A stream still being generated is consumed by playing it; rebuild the preview so every Play starts
+  // at the start position. A Time piece built whole plays again as it is.
   if (streamUsed) { await refresh(); if (pendingNeed) return; }
   if (!piece || !piece.voices.some((v) => v.events.length)) return;
   if (!startAudio(piece.voices.length, piece.s.bpm)) { $('status').textContent = 'Audio is not available in this browser.'; return; }
   total = (piece.stream ? piece.stream.limit : piece.totalBeats) * secondsPerBeat();
   endReason = '';
   lastSec = -1;
-  streamUsed = !!piece.stream;
+  streamUsed = !!piece.stream && !piece.stream.done;
   sched = piece.voices.map(() => 0);
   lastOn = piece.voices.map(() => -1);
   playing = true;

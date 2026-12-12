@@ -44,13 +44,18 @@ export function notesPiece(s, seq, overrides, octs) {
   return { s, overrides, octs, voices, stream: null, totalBeats: Math.max(1, ...voices.map((v) => v.total)), nextPos: built.nextPos };
 }
 
-// Time/Infinite: start a stream and generate the first bars as a preview; playback continues it.
+// Infinite has no end: its score is drawn a page at a time, and bars behind the playhead are dropped.
+// Time is built whole up front, like Notes.
+export const isEndless = (piece) => piece.s.mode === 'infinite';
+
+// Time/Infinite: start a stream and generate the bars to show before playback: all of them for Time
+// (its symbols are computed before Play), a preview for Infinite; playback continues the stream.
 export function streamPiece(s, seq, overrides, octs) {
   const piece = {
     s, overrides, octs, voices: octs.map(() => newVoice()), totalBeats: 1, nextPos: s.start,
     stream: { st: newStream(s, octs), limit: limitBeats(s), genEnd: 0, done: false, out: false },
   };
-  fillStream(piece, seq, PREVIEW_BARS * 4);
+  fillStream(piece, seq, s.mode === 'time' ? piece.stream.limit : PREVIEW_BARS * 4);
   piece.totalBeats = Math.max(1, piece.stream.genEnd);
   return piece;
 }

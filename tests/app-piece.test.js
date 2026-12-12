@@ -9,7 +9,7 @@ import { exportBeats } from '../public/src/mappings/music/measures.js';
 import { symbolsNeeded } from '../public/src/mappings/music/timing.js';
 import {
   notesPiece, streamPiece, fillStream, trimPlayed, eventAt, exportEvents, playedRange, symbolSpan,
-  limitBeats, symbolsFor, refillTarget, PREVIEW_BARS, TRIM_BEHIND_BEATS,
+  limitBeats, symbolsFor, refillTarget, isEndless, PREVIEW_BARS, TRIM_BEHIND_BEATS,
 } from '../public/src/app/music/piece.js';
 
 const pi = await sourceById('pi').prepare({}, 20_000);
@@ -34,18 +34,31 @@ test('notesPiece holds the core’s Notes-mode voices, with logical indices from
 });
 
 for (const [name, seq, scheme] of [['π', pi, 'codes'], ['Thue–Morse', tm, 'steps']]) {
-  test(`${name}: a stream preview is ${PREVIEW_BARS} bars, and filling on equals regenerating`, () => {
+  test(`${name}: a Time piece is built whole, equal to regenerating it`, () => {
     const s = settings({ mode: 'time', durSec: 90, scheme });
     const piece = streamPiece(s, seq, {}, OCTS);
-    assert.equal(piece.stream.genEnd, PREVIEW_BARS * 4);
-    assert.equal(piece.totalBeats, PREVIEW_BARS * 4);
     assert.equal(piece.stream.limit, limitBeats(s));
-    const added = fillStream(piece, seq, 100);
-    added.forEach((a, k) => assert.equal(a.from + a.events.length, piece.voices[k].events.length));
-    fillStream(piece, seq, Infinity);
     assert.ok(piece.stream.done);
+    assert.ok(!isEndless(piece));
+    assert.equal(piece.totalBeats, piece.stream.genEnd);
     assert.equal(piece.nextPos, piece.stream.st.pos);
     assert.deepEqual(allEvents(piece), regenerateVoices(s, seq, {}, OCTS, piece.stream.limit));
+    const added = fillStream(piece, seq, Infinity);
+    added.forEach((a) => assert.equal(a.events.length, 0));
+  });
+
+  test(`${name}: an Infinite preview is ${PREVIEW_BARS} bars, and filling on adds bars`, () => {
+    const s = settings({ mode: 'infinite', scheme });
+    const piece = streamPiece(s, seq, {}, OCTS);
+    assert.ok(isEndless(piece));
+    assert.equal(piece.stream.genEnd, PREVIEW_BARS * 4);
+    assert.equal(piece.totalBeats, PREVIEW_BARS * 4);
+    assert.equal(piece.stream.limit, Infinity);
+    const added = fillStream(piece, seq, 100);
+    added.forEach((a, k) => assert.equal(a.from + a.events.length, piece.voices[k].events.length));
+    assert.ok(piece.stream.genEnd >= 100);
+    assert.ok(!piece.stream.done);
+    assert.equal(piece.nextPos, piece.stream.st.pos);
   });
 }
 

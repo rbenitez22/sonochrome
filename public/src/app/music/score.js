@@ -1,10 +1,11 @@
 /* The score: VexFlow (global Vex, loaded by play.html) draws the piece as sheet music, one system row
    per voice. Note elements are kept per voice and logical event index, for highlighting the playing
-   notes. While streaming, the score shows one page of PAGE_BARS bars at a time. */
+   notes. For Infinite, the score shows one page of PAGE_BARS bars at a time. */
 import { $ } from '../dom.js';
 import { vexKey } from '../../mappings/music/keys.js';
 import { toMeasures, measuresInRange, chooseClef } from '../../mappings/music/measures.js';
 import { isShown } from './tabs.js';
+import { isEndless } from './piece.js';
 
 const PAGE_BARS = 8;
 // VexFlow durations by length in beats.
@@ -13,7 +14,7 @@ const DUR = { 4:'w', 3:'hd', 2:'h', 1.5:'qd', 1:'q', 0.75:'8d', 0.5:'8', 0.25:'1
 let sheetEls = [], renderedPage = -1, dirty = false;
 // No key signature: C, notes spelled with flats.
 const NO_KEY = { fifths: 0, mode: null, name: 'C' };
-/* Draw the score for the piece: Notes mode, the whole piece; Time/Infinite, the PAGE_BARS-bar page
+/* Draw the score for the piece: Notes and Time, the whole piece; Infinite, the PAGE_BARS-bar page
    that holds `atBeat`. clefSetting is 'auto', 'treble' or 'bass'; key is the signature to draw and spell
    in ({ fifths, name } from keySignature). VexFlow needs a real width, so while the Sheet music tab is
    hidden this only marks the score as out of date. */
@@ -30,9 +31,9 @@ export function renderScore(piece, clefSetting, atBeat, key = NO_KEY) {
   try {
     const nv = voices.length;
     const clefs = voices.map((vo) => chooseClef(vo.events, clefSetting));
-    // Notes mode: the whole piece. Time/Infinite: the 8-bar page holding the playhead.
+    // Notes and Time: the whole piece. Infinite: the 8-bar page holding the playhead.
     let bars;
-    if (piece.stream) {
+    if (piece.stream && isEndless(piece)) {
       renderedPage = pageOf(atBeat);
       const from = renderedPage * PAGE_BARS * 4;
       bars = voices.map((vo) => measuresInRange(vo.events, from, from + PAGE_BARS * 4, vo.off));
