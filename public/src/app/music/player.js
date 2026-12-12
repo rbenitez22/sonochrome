@@ -304,7 +304,7 @@ function onTabShown(name) {
 // What both downloads need to know beyond the piece: names, tempo, key, instruments.
 const exportMeta = () => ({
   sourceId: source.id, sourceName: source.name, units: unitWords(source), key: scoreKey(), bpm: +$('tempo').value, clefSetting: clefSetting(),
-  parts: piece.voices.map((_, k) => ({ name: voiceLabel(k), program: GM_PROGRAM[instrumentOf(k)] || 1 })),
+  parts: piece.voices.map((_, k) => ({ name: voiceLabel(k), program: GM_PROGRAM[instrumentOf(k)] || 1, instrument: instrumentOf(k) })),
 });
 
 // download(piece, seq, beatsPlayed, meta) → false when the symbols it needs aren't there any more.

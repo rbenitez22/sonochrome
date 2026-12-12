@@ -65,3 +65,20 @@ test('a grand staff splits each bar: spacers for the other staff, rests on both,
   assert.deepEqual(hi[0].map((p) => p.ei), [0, -1, 2, 3]);
   assert.equal(hi[2][0].ei, -1);
 });
+
+test('MusicXML writes a grand staff: staves, numbered clefs, staff numbers, a backup, spacers as forwards', async () => {
+  const { toMusicXML } = await import('../public/src/mappings/music/musicxml.js');
+  const { assertMusicXML } = await import('./musicxml-checks.js');
+  const staves = INSTRUMENT_STAVES.piano;
+  const per = splitBars(toMeasures([note(64, 0, 2), note(48, 2, 2), note(45, 4, 4)]), staves);
+  const score = { title: 't', subtitle: 's', bpm: 90, parts: [{ name: 'Piano', program: 1, staves: staves.map((st, j) => ({ ...st, bars: per[j] })) }] };
+  const xml = toMusicXML(score);
+  assertMusicXML(xml, [{ staves: per }]);
+  assert.match(xml, /<staves>2<\/staves><clef number="1"><sign>G<\/sign><line>2<\/line><\/clef><clef number="2"><sign>F<\/sign><line>4<\/line><\/clef>/);
+  const bar1 = /<measure number="1">([\s\S]*?)<\/measure>/.exec(xml)[1];
+  // Treble: E4 then a forward over the bass note; back to the bar's start; bass: a forward, then C3.
+  assert.match(bar1, /<step>E<\/step><octave>4<\/octave>[\s\S]*?<staff>1<\/staff>[\s\S]*?<forward><duration>8<\/duration><voice>1<\/voice><staff>1<\/staff><\/forward><backup><duration>16<\/duration><\/backup><forward><duration>8<\/duration><voice>2<\/voice><staff>2<\/staff><\/forward><note><pitch><step>C<\/step><octave>3<\/octave>/);
+  // Bar 2: nothing high, so the treble staff has a whole-bar rest.
+  const bar2 = /<measure number="2">([\s\S]*?)<\/measure>/.exec(xml)[1];
+  assert.match(bar2, /^<note><rest measure="yes"\/><duration>16<\/duration><voice>1<\/voice><staff>1<\/staff><\/note><backup>/);
+});

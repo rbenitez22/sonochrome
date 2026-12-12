@@ -4,9 +4,16 @@ import { test, expect, openPlayer, setField } from './fixtures.js';
 import { assertWellFormed } from '../musicxml-checks.js';
 import { readMidi, notesOf } from '../midi-reader.js';
 
-// Every measure of every part sums to 16 divisions (4/4 at four divisions a quarter).
-const fullBars = (xml) => [...xml.matchAll(/<measure number="\d+">([\s\S]*?)<\/measure>/g)]
-  .every((m) => [...m[1].matchAll(/<duration>(\d+)<\/duration>/g)].reduce((t, d) => t + +d[1], 0) === 16);
+// Every staff of every measure sums to 16 divisions (4/4 at four divisions a quarter): its notes and
+// forwards, grouped by <staff> (none on a one-staff part); a grand staff's <backup> is not counted.
+const fullBars = (xml) => [...xml.matchAll(/<measure number="\d+">([\s\S]*?)<\/measure>/g)].every((m) => {
+  const sums = {};
+  for (const [el] of m[1].matchAll(/<note>[\s\S]*?<\/note>|<forward>[\s\S]*?<\/forward>/g)) {
+    const staff = (/<staff>(\d+)<\/staff>/.exec(el) || [0, '1'])[1];
+    sums[staff] = (sums[staff] || 0) + +/<duration>(\d+)<\/duration>/.exec(el)[1];
+  }
+  return Object.values(sums).every((t) => t === 16);
+});
 
 async function save(page) {
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#dlXml')]);

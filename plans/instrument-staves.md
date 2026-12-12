@@ -51,7 +51,7 @@ grand staff (treble + bass, braced); every other instrument on one staff, with i
 - Browser tests: a piano voice draws two staves with a brace; Euphonium draws one bass staff;
   Treble forces one staff; highlighting during play on the bass staff of a piano.
 
-### 3. MusicXML
+### 3. MusicXML — done (checked in MuseScore 4)
 - A piano part gets `<staves>2</staves>`, both clefs, `<staff>` on every note, and a `<backup>`
   between the treble and bass staves of each bar; spacers become `<forward>`.
 - Guitar / Bass clefs carry `<clef-octave-change>-1</clef-octave-change>` (pitches stay as they
@@ -59,5 +59,5 @@ grand staff (treble + bass, braced); every other instrument on one staff, with i
 - Tests: well-formed, every staff's bar adds up to 4 beats, MuseScore-style structure checks;
   "By pitch" output still equals the prototype's.
 
-### 4. README
+### 4. README — done alongside each piece
 - The Clef menu, the staves per instrument, the new module.

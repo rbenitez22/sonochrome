@@ -2,7 +2,11 @@
 const NO_KEY = { fifths: 0, mode: null };
 
 /* ---- MusicXML export ----
-   score = { title, subtitle, bpm, parts: [{ name, program, clef: 'treble'|'bass', bars }], key? },
+   score = { title, subtitle, bpm, parts: [{ name, program, clef: 'treble'|'bass', bars, staves? }], key? },
+   staves (optional) = [{ clef, octave: 0|-1, bars }], a part's staves (from stavesFor / splitBars in
+   staves.js): two make a grand staff (<staves>2</staves>, <staff> on every note, <backup> between the
+   staves of a bar, spacers as <forward>); octave -1 is an octave clef (<clef-octave-change>), with the
+   pitches as they sound. Without staves, one staff of `clef` with `bars` (the prototype's output).
    key = { fifths, mode } from keySignature (optional: without it, C and flats as in the prototype),
    bars as from toMeasures()/measuresInRange(). One quarter = 4 divisions (sixteenth grid). */
 import { spell } from './keys.js';
@@ -25,34 +29,54 @@ function pitchXML(midi, fifths) {
   return '<pitch><step>' + step + '</step>' + (alter ? '<alter>' + alter + '</alter>' : '') +
     '<octave>' + octave + '</octave></pitch>';
 }
-// One bar piece -> <note>. tieStop: the previous piece of this part was tied into this one.
-function noteXML(p, tieStop, wholeBarRest, fifths) {
+// One bar piece -> <note>. tieStop: the previous piece of this staff was tied into this one.
+// voice is the staff's voice number; staff its number on a grand staff (0: one staff, no <staff>).
+function noteXML(p, tieStop, wholeBarRest, fifths, voice = 1, staff = 0) {
+  if (p.spacer) return '<forward><duration>' + p.beats * XML_DIVISIONS + '</duration><voice>' + voice + '</voice><staff>' + staff + '</staff></forward>';
   const [type, dots] = XML_TYPES[p.beats];
   const ties = p.rest ? [] : [tieStop && 'stop', p.tie && 'start'].filter(Boolean);
   return '<note>' +
     (p.rest ? (wholeBarRest ? '<rest measure="yes"/>' : '<rest/>') : pitchXML(p.midi, fifths)) +
     '<duration>' + p.beats * XML_DIVISIONS + '</duration>' +
     ties.map((t) => '<tie type="' + t + '"/>').join('') +
-    '<voice>1</voice>' +
+    '<voice>' + voice + '</voice>' +
     (wholeBarRest ? '' : '<type>' + type + '</type>' + '<dot/>'.repeat(dots)) +
+    (staff ? '<staff>' + staff + '</staff>' : '') +
     (ties.length ? '<notations>' + ties.map((t) => '<tied type="' + t + '"/>').join('') + '</notations>' : '') +
     '</note>';
 }
+// A staff's <clef>; number is its staff on a grand staff (0: one staff).
+function clefXML({ clef, octave = 0 }, number) {
+  return '<clef' + (number ? ' number="' + number + '"' : '') + '>' +
+    (clef === 'bass' ? '<sign>F</sign><line>4</line>' : '<sign>G</sign><line>2</line>') +
+    (octave ? '<clef-octave-change>' + octave + '</clef-octave-change>' : '') + '</clef>';
+}
 // <attributes> and tempo mark for a part's first bar.
-function firstBarXML(part, bpm, key) {
-  const clef = part.clef === 'bass' ? '<sign>F</sign><line>4</line>' : '<sign>G</sign><line>2</line>';
+function firstBarXML(staves, bpm, key) {
+  const multi = staves.length > 1;
   return '<attributes><divisions>' + XML_DIVISIONS + '</divisions><key><fifths>' + key.fifths + '</fifths>' + (key.mode ? '<mode>' + key.mode + '</mode>' : '') + '</key>' +
-    '<time><beats>4</beats><beat-type>4</beat-type></time><clef>' + clef + '</clef></attributes>' +
+    '<time><beats>4</beats><beat-type>4</beat-type></time>' + (multi ? '<staves>' + staves.length + '</staves>' : '') +
+    staves.map((st, j) => clefXML(st, multi ? j + 1 : 0)).join('') + '</attributes>' +
     '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>' + bpm +
     '</per-minute></metronome></direction-type><sound tempo="' + bpm + '"/></direction>';
 }
-// One part's bars -> <part>; tie state carries across barlines.
+// One staff's bar -> its notes; tied[j] (staff j's tie state) carries across barlines.
+function staffBarXML(bar, tied, j, fifths, multi) {
+  const whole = bar.length === 1 && bar[0].rest && bar[0].beats === 4;
+  return bar.map((p) => {
+    const x = noteXML(p, tied[j], whole, fifths, j + 1, multi ? j + 1 : 0);
+    if (!p.rest) tied[j] = p.tie;
+    return x;
+  }).join('');
+}
+// One part's bars -> <part>: per bar, each staff's notes, with a <backup> to the bar's start between staves.
 function partXML(part, k, bpm, key) {
-  let tied = false;
-  const measures = part.bars.map((bar, i) => {
-    const whole = bar.length === 1 && bar[0].rest && bar[0].beats === 4;
-    const notes = bar.map((p) => { const x = noteXML(p, tied, whole, key.fifths); if (!p.rest) tied = p.tie; return x; }).join('');
-    return '<measure number="' + (i + 1) + '">' + (i === 0 ? firstBarXML(part, bpm, key) : '') + notes + '</measure>';
+  const staves = part.staves || [{ clef: part.clef, octave: 0, bars: part.bars }];
+  const multi = staves.length > 1, tied = staves.map(() => false);
+  const backup = '<backup><duration>' + 4 * XML_DIVISIONS + '</duration></backup>';
+  const measures = staves[0].bars.map((_, i) => {
+    const notes = staves.map((st, j) => staffBarXML(st.bars[i], tied, j, key.fifths, multi)).join(backup);
+    return '<measure number="' + (i + 1) + '">' + (i === 0 ? firstBarXML(staves, bpm, key) : '') + notes + '</measure>';
   });
   return '<part id="P' + (k + 1) + '">' + measures.join('\n') + '</part>';
 }

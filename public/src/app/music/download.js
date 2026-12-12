@@ -1,7 +1,8 @@
 /* The MusicXML and MIDI downloads. Notes and Time export the whole piece; Infinite exports the bars
    played so far, so its buttons wait until something has played. */
 import { $, fmtN } from '../dom.js';
-import { toMeasures, chooseClef } from '../../mappings/music/measures.js';
+import { toMeasures } from '../../mappings/music/measures.js';
+import { stavesFor, splitBars } from '../../mappings/music/staves.js';
 import { toMusicXML, padBars } from '../../mappings/music/musicxml.js';
 import { toMidi } from '../../mappings/music/midi.js';
 import { exportEvents, symbolSpan } from './piece.js';
@@ -21,17 +22,26 @@ export function updateDownload(piece, playing, playedBeats) {
   $('dlMidi').title = infinite ? 'Save the bars played so far as a MIDI file (press Play first)' : MIDI_TITLE;
 }
 
-/* Per-voice event lists → the score object for toMusicXML. parts[k] = { name, program } for voice k;
-   clefSetting is 'auto', 'treble' or 'bass'; units names the positions in the subtitle ('digits' or 'terms'). */
+/* Per-voice event lists → the score object for toMusicXML. parts[k] = { name, program, instrument } for
+   voice k; clefSetting is the Clef menu's 'instrument', 'pitch', 'treble' or 'bass'; units names the positions in the subtitle ('digits' or 'terms'). */
 export function collectScore(evs, { sourceName, units = 'digits', start, bpm, parts, clefSetting, key }) {
   const span = symbolSpan(start, evs);
   const bars = padBars(evs.map((list) => toMeasures(list)));
   return {
     key, title: sourceName, subtitle: 'Sonochrome: ' + units + ' ' + fmtN(span.start) + '–' + fmtN(span.end), bpm,
     start: span.start, end: span.end,
-    // One staff per part for now (by pitch unless Treble or Bass is chosen); grand staves come with
-    // plans/instrument-staves.md piece 3.
-    parts: evs.map((list, k) => ({ ...parts[k], clef: chooseClef(list, clefSetting === 'treble' || clefSetting === 'bass' ? clefSetting : 'auto'), bars: bars[k] })),
+    parts: evs.map((list, k) => partScore(parts[k], list, bars[k], clefSetting)),
+  };
+}
+
+/* One voice's part for toMusicXML: its staves as the score draws them (stavesFor, from parts[k].instrument
+   and the Clef menu), each with its own bars; clef and bars are the top staff's, for one-staff readers. */
+function partScore(part, events, bars, clefSetting) {
+  const staves = stavesFor(part.instrument, clefSetting, events);
+  const perStaff = splitBars(bars, staves);
+  return {
+    ...part, clef: staves[0].clef, bars: perStaff[0],
+    staves: staves.map((st, j) => ({ clef: st.clef, octave: st.octave, bars: perStaff[j] })),
   };
 }
 
